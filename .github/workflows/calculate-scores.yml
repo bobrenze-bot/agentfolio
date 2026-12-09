@@ -79,7 +79,17 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git commit -m "Update scored agents - $(date -u +%Y-%m-%d)"
-          git push
+          # A push-triggered run can race the scheduled run; rebase onto the
+          # remote before pushing so a concurrent commit doesn't reject ours.
+          for i in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            echo "push rejected (attempt $i), rebasing onto origin/main"
+            git pull --rebase --autostash origin main || exit 1
+          done
+          echo "push failed after 3 attempts" >&2
+          exit 1
 
       - name: Trigger Badge Generation
         if: steps.check.outputs.changed == 'true' && github.event.inputs.commit_results != 'false'
